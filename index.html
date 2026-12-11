@@ -129,7 +129,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MIRRORS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const AMS=[52.28,4.72,52.43,5.08];
-const CACHE='ccShops2',NOTES='ccNotes';
+const CACHE='ccShops3',NOTES='ccNotes';
 let shops=[],pos=null,heading=null,target=null,manual=false,lastAligned=false,demo=false;
 let roseAngle=0,needleAngle=0,shownRose=0,shownNeedle=0,sx=null,sy=null;
 
@@ -160,15 +160,17 @@ function parse(e){const t=e.tags||{};
  const drinkKeys=Object.keys(t).filter(k=>k.startsWith('drink:')).map(k=>t[k]);
  return{id:e.type+e.id,lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,name:t.name||'Unnamed coffeeshop',hours:t.opening_hours||'',
   street:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),
-  seat:yn(t.indoor_seating,t.outdoor_seating,t.seats,t['cannabis:smoking']),food:yn(t.food,t.cuisine?'yes':null),drink:yn(t.drink,...drinkKeys)}}
+  seat:yn(t.indoor_seating,t.outdoor_seating,t.seats,t['cannabis:smoking']),food:yn(t.food,t.cuisine&&!/cannabis|coffee|soft_drugs/i.test(t.cuisine)?'yes':null),drink:yn(t.drink,...drinkKeys)}}
 
+// seed shops, head shops and smart shops are tagged the same in OSM: leave them out
+const notShop=s=>!/seed|head ?shop|smart ?shop|azarius|grow/i.test(s.name);
 async function fetchShops(box){
  const q=`[out:json][timeout:25];(nwr["shop"="cannabis"](${box});nwr["coffeeshop"="yes"](${box}););out center tags;`;
  for(const m of MIRRORS){
   try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),15000);
    const res=await fetch(m,{signal:ctl.signal,method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
    if(!res.ok)continue;const j=await res.json();const seen=new Set();
-   return j.elements.map(parse).filter(s=>s.lat&&!seen.has(s.id)&&seen.add(s.id));
+   return j.elements.map(parse).filter(s=>s.lat&&notShop(s)&&!seen.has(s.id)&&seen.add(s.id));
   }catch(e){}
  }
  throw new Error('offline');
@@ -184,7 +186,7 @@ async function loadShops(){
  status('Loading coffeeshops…');
  // 1) the copy GitHub refreshes every week, next to this page: fast and always up
  if(inAms){try{const res=await fetch('data.json',{cache:'no-cache'});if(res.ok){const j=await res.json();const seen=new Set();
-  const s=j.elements.map(parse).filter(x=>x.lat&&!seen.has(x.id)&&seen.add(x.id));if(s.length){shops=s;save(CACHE,{t:Date.now(),s});return}}}catch(e){}}
+  const s=j.elements.map(parse).filter(x=>x.lat&&notShop(x)&&!seen.has(x.id)&&seen.add(x.id));if(s.length){shops=s;save(CACHE,{t:Date.now(),s});return}}}catch(e){}}
  // 2) live OpenStreetMap as backup
  const box=inAms?AMS.join(','):[pos.lat-.06,pos.lon-.1,pos.lat+.06,pos.lon+.1].join(',');
  try{shops=await fetchShops(box);if(inAms)save(CACHE,{t:Date.now(),s:shops})}
