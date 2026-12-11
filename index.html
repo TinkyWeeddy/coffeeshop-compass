@@ -165,7 +165,8 @@ function parse(e){const t=e.tags||{};
 async function fetchShops(box){
  const q=`[out:json][timeout:25];(nwr["shop"="cannabis"](${box});nwr["coffeeshop"="yes"](${box}););out center tags;`;
  for(const m of MIRRORS){
-  try{const res=await fetch(m,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),15000);
+   const res=await fetch(m,{signal:ctl.signal,method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
    if(!res.ok)continue;const j=await res.json();const seen=new Set();
    return j.elements.map(parse).filter(s=>s.lat&&!seen.has(s.id)&&seen.add(s.id));
   }catch(e){}
@@ -181,6 +182,10 @@ async function loadShops(){
  const c=load(CACHE);
  if(inAms&&c&&Date.now()-c.t<7*864e5){shops=c.s;return}
  status('Loading coffeeshops…');
+ // 1) the copy GitHub refreshes every week, next to this page: fast and always up
+ if(inAms){try{const res=await fetch('data.json',{cache:'no-cache'});if(res.ok){const j=await res.json();const seen=new Set();
+  const s=j.elements.map(parse).filter(x=>x.lat&&!seen.has(x.id)&&seen.add(x.id));if(s.length){shops=s;save(CACHE,{t:Date.now(),s});return}}}catch(e){}}
+ // 2) live OpenStreetMap as backup
  const box=inAms?AMS.join(','):[pos.lat-.06,pos.lon-.1,pos.lat+.06,pos.lon+.1].join(',');
  try{shops=await fetchShops(box);if(inAms)save(CACHE,{t:Date.now(),s:shops})}
  catch(e){if(c){shops=c.s;status('Offline: saved list')}else{status('Could not load map data');showHint('Map data did not load. Check your connection and tap the dial to retry.')}}

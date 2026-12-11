@@ -1,0 +1,33 @@
+name: Update coffeeshop data
+on:
+  push:
+    paths: ['.github/workflows/update-data.yml']
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download from OpenStreetMap
+        run: |
+          Q='[out:json][timeout:90];(nwr["shop"="cannabis"](52.28,4.72,52.43,5.08);nwr["coffeeshop"="yes"](52.28,4.72,52.43,5.08););out center tags;'
+          for m in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter https://maps.mail.ru/osm/tools/overpass/api/interpreter; do
+            for i in 1 2 3; do
+              if curl -sf -m 120 --data-urlencode "data=$Q" "$m" -o new.json && [ "$(jq '.elements|length' new.json)" -gt 20 ]; then
+                mv new.json data.json; echo "OK from $m: $(jq '.elements|length' data.json) places"; exit 0
+              fi
+              sleep 20
+            done
+          done
+          echo "All mirrors failed"; exit 1
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git diff --cached --quiet || git commit -m "Update coffeeshop data"
+          git push
