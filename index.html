@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Coffeeshop compass</title>
+<meta name="claude:search" content="A phone compass app that points to the nearest coffeeshop in Amsterdam. Tap start, allow location and compass, and a brass-style dial swings a lime needle toward the closest shop with distance, walking time, icons for seating, food and drinks, and a list of others nearby. Like a wayfinding or treasure-hunt compass.">
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -27,6 +29,7 @@ h1{font:700 22px/1.1 Unbounded,sans-serif;margin:0;letter-spacing:-.01em}
 button{font:600 16px Inter,sans-serif;border:0;border-radius:14px;min-height:48px;padding:0 20px;cursor:pointer;color:#10170f;background:var(--lime)}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brick);outline-offset:3px}
 .ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -37,14 +40,16 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brick);outline-offs
 <style>
 .dialbox{position:relative;width:min(100%,380px);aspect-ratio:1;margin:0 auto}
 .dialbox svg{position:absolute;inset:0;width:100%;height:100%}
-#rose{transition:transform .25s linear}
-#needle{transition:transform .25s linear;transform-origin:200px 200px}
+#rose,#needle{transform-origin:200px 200px;will-change:transform}
+#needle{opacity:0;transition:opacity .4s}
+.has-target #needle{opacity:1}
 .aligned #needleTip{fill:var(--brick)}
 .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
-.dist{font:700 clamp(34px,11vw,52px)/1 Unbounded,sans-serif;white-space:nowrap}
-.unit{font-size:14px;color:var(--mute);margin-top:6px;white-space:nowrap}
-.start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(13,19,17,.72);border-radius:50%;text-align:center;padding:40px}
+.dist{font:700 clamp(30px,10vw,48px)/1 Unbounded,sans-serif;white-space:nowrap}
+.unit{font-size:13px;color:var(--mute);margin-top:6px;white-space:nowrap}
+.start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(13,19,17,.78);border-radius:50%;text-align:center;padding:40px}
 .start p{margin:0;font-size:14px;color:var(--mute);max-width:220px}
+.compassBtn{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);min-height:44px;font-size:15px;background:var(--brick);color:#1a0d07;white-space:nowrap}
 </style>
 <div class="dialbox" id="dialbox">
  <svg viewBox="0 0 400 400" aria-hidden="true">
@@ -57,17 +62,20 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brick);outline-offs
   <circle cx="200" cy="200" r="184" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="6"/>
   <g id="rose"></g>
   <g id="needle">
-   <path id="needleTip" d="M200 52 C222 90 222 120 200 150 C178 120 178 90 200 52Z" fill="var(--lime)"/>
+   <path id="needleTip" d="M200 52 C222 90 222 120 200 150 C178 120 178 90 200 52Z" fill="#b6f25a"/>
    <path d="M200 66 L200 140" stroke="#10170f" stroke-width="2" stroke-opacity=".5"/>
    <path d="M193 250 L200 340 L207 250Z" fill="#3a4a44"/>
   </g>
-  <circle cx="200" cy="200" r="72" fill="#0d1311" stroke="var(--line)" stroke-width="2"/>
+  <path d="M200 8 L190 26 L210 26Z" fill="#eef3ec"/>
+  <circle cx="200" cy="200" r="72" fill="#0d1311" stroke="#24302c" stroke-width="2"/>
  </svg>
  <div class="center"><div class="dist" id="dist">—</div><div class="unit" id="unit">metres away</div></div>
  <div class="start" id="startBox">
   <button id="startBtn">Find the nearest one</button>
   <p>Uses your location and compass. Nothing leaves your phone except the map query.</p>
+  <button class="ghost" id="demoBtn">Preview with sample data</button>
  </div>
+ <button class="compassBtn" id="compassBtn" hidden>Tap to turn on the compass</button>
 </div>
 
 <style>
@@ -77,12 +85,22 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brick);outline-offs
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
 .row a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
 .row a.go{background:var(--brick);border-color:var(--brick);color:#1a0d07}
+.feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.feat{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:72px;padding:10px 4px;border-radius:14px;background:transparent;border:1px solid var(--line);color:var(--mute);font:500 13px Inter,sans-serif}
+.feat svg{width:26px;height:26px}
+.feat.yes{color:var(--lime);border-color:#3d5524}
+.feat.no{color:#6d7b75}
+.feat.no svg .x{display:inline}
+.feat svg .x{display:none}
+.feat .src{font-size:11px;opacity:.7}
 .hint{font-size:13px;color:var(--mute);margin:0}
 </style>
 <div class="card" id="card" hidden>
  <div class="name" id="tName"></div>
  <div class="meta" id="tMeta"></div>
  <div class="meta" id="tHours"></div>
+ <div class="feats" id="feats"></div>
+ <p class="hint">Unknown? Tap an icon to mark it yourself. Saved on this phone only.</p>
  <div class="row"><a class="go" id="aMaps" href="#" target="_blank" rel="noopener">Walk there</a><a id="gMaps" href="#" target="_blank" rel="noopener">Google Maps</a></div>
 </div>
 <p class="hint" id="hint" hidden></p>
@@ -92,12 +110,17 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brick);outline-offs
 .list h2{font:500 14px Inter,sans-serif;color:var(--mute);margin:6px 0 2px}
 .item{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-weight:500}
 .item.on{border-color:var(--lime)}
-.item span:last-child{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.item .n{flex:1}
+.mini{display:flex;gap:4px;flex:none}
+.mini svg{width:16px;height:16px;color:#4d5e57}
+.mini svg.yes{color:var(--lime)}
+.mini svg .x{display:none}.mini svg.no .x{display:inline}
+.item .d{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}
 .foot{font-size:12px;color:var(--mute);margin-top:auto}
 .foot a{color:var(--mute)}
 </style>
 <div class="list" id="list"></div>
-<p class="foot">Locations from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), tagged as coffeeshops. Check opening times before you go. 18+ only.</p>
+<p class="foot">Locations, seating, food and drink info from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Info can be missing or out of date. 18+ only.</p>
 </div>
 
 <script>
@@ -106,7 +129,17 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MIRRORS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const AMS=[52.28,4.72,52.43,5.08];
-let shops=[],pos=null,heading=null,target=null,manual=false,roseAngle=0,needleAngle=0,lastAligned=false;
+const CACHE='ccShops2',NOTES='ccNotes';
+let shops=[],pos=null,heading=null,target=null,manual=false,lastAligned=false,demo=false;
+let roseAngle=0,needleAngle=0,shownRose=0,shownNeedle=0,sx=null,sy=null;
+
+// icons: seat, food, drink; .x is the strike line shown for "no"
+const X='<path class="x" d="M3 21 21 3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
+const ICON={
+ seat:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v9h10M7 12v9M17 12v9M7 16h10M9 3h6v5H9"/>${X}</svg>`,
+ food:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M9 3v6M17 21V3c-2 1-3 4-3 8h3"/>${X}</svg>`,
+ drink:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/>${X}</svg>`};
+const LABEL={seat:'Seating',food:'Food',drink:'Drinks'};
 
 // compass rose
 const rose=$('rose');let r='';
@@ -119,97 +152,151 @@ const rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
 function dist(a,b){const R=6371e3,dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon);const x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 function bearing(a,b){const y=Math.sin(rad(b.lon-a.lon))*Math.cos(rad(b.lat));const x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lon-a.lon));return (deg(Math.atan2(y,x))+360)%360}
 const fmt=m=>m<1000?[Math.round(m/5)*5,'metres away']:[(m/1000).toFixed(m<10000?1:0),'km away'];
-// shortest-path rotation so the needle never spins the long way round
-const turn=(cur,to)=>{let d=((to-cur)%360+540)%360-180;return cur+d};
+const turn=(cur,to)=>cur+(((to-cur)%360+540)%360-180);
+
+// yes / no / null from OSM tags
+function yn(...v){v=v.filter(x=>x!=null&&x!=='');if(!v.length)return null;if(v.some(x=>/^(yes|only|limited|designated|served|\d+)$/i.test(x)))return true;if(v.every(x=>/^no$/i.test(x)))return false;return null}
+function parse(e){const t=e.tags||{};
+ const drinkKeys=Object.keys(t).filter(k=>k.startsWith('drink:')).map(k=>t[k]);
+ return{id:e.type+e.id,lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,name:t.name||'Unnamed coffeeshop',hours:t.opening_hours||'',
+  street:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),
+  seat:yn(t.indoor_seating,t.outdoor_seating,t.seats,t['cannabis:smoking']),food:yn(t.food,t.cuisine?'yes':null),drink:yn(t.drink,...drinkKeys)}}
 
 async function fetchShops(box){
  const q=`[out:json][timeout:25];(nwr["shop"="cannabis"](${box});nwr["coffeeshop"="yes"](${box}););out center tags;`;
  for(const m of MIRRORS){
   try{const res=await fetch(m,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-   if(!res.ok)continue;const j=await res.json();
-   const seen=new Set();
-   return j.elements.map(e=>({id:e.type+e.id,lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,name:e.tags?.name||'Unnamed coffeeshop',hours:e.tags?.opening_hours||'',street:[e.tags?.['addr:street'],e.tags?.['addr:housenumber']].filter(Boolean).join(' ')}))
-    .filter(s=>s.lat&&!seen.has(s.id)&&seen.add(s.id));
+   if(!res.ok)continue;const j=await res.json();const seen=new Set();
+   return j.elements.map(parse).filter(s=>s.lat&&!seen.has(s.id)&&seen.add(s.id));
   }catch(e){}
  }
  throw new Error('offline');
 }
-function cacheGet(){try{const c=JSON.parse(localStorage.getItem('ccShops')||'null');if(c&&Date.now()-c.t<7*864e5)return c.s}catch(e){}return null}
-function cacheSet(s){try{localStorage.setItem('ccShops',JSON.stringify({t:Date.now(),s}))}catch(e){}}
+const load=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const notes=load(NOTES)||{};
 
 async function loadShops(){
  const inAms=pos.lat>AMS[0]&&pos.lat<AMS[2]&&pos.lon>AMS[1]&&pos.lon<AMS[3];
- const cached=inAms&&cacheGet();
- if(cached){shops=cached;return}
+ const c=load(CACHE);
+ if(inAms&&c&&Date.now()-c.t<7*864e5){shops=c.s;return}
  status('Loading coffeeshops…');
  const box=inAms?AMS.join(','):[pos.lat-.06,pos.lon-.1,pos.lat+.06,pos.lon+.1].join(',');
- try{shops=await fetchShops(box);if(inAms)cacheSet(shops)}
- catch(e){const old=(()=>{try{return JSON.parse(localStorage.getItem('ccShops')).s}catch(_){return null}})();
-  if(old){shops=old;status('Offline: using saved list')}else{status('Could not load map data');showHint('Map data did not load. Check your connection and tap the dial to retry.')}}
+ try{shops=await fetchShops(box);if(inAms)save(CACHE,{t:Date.now(),s:shops})}
+ catch(e){if(c){shops=c.s;status('Offline: saved list')}else{status('Could not load map data');showHint('Map data did not load. Check your connection and tap the dial to retry.')}}
 }
+const showHint=t=>{$('hint').hidden=!t;$('hint').textContent=t||''};
+const val=(s,k)=>notes[s.id]&&k in notes[s.id]?notes[s.id][k]:s[k];
+const cls=v=>v===true?'yes':v===false?'no':'unk';
 
-function showHint(t){$('hint').hidden=!t;$('hint').textContent=t||''}
+function renderFeats(){
+ $('feats').innerHTML=['seat','food','drink'].map(k=>{const v=val(target,k),own=notes[target.id]&&k in notes[target.id];
+  return `<button class="feat ${cls(v)}" data-k="${k}" aria-label="${LABEL[k]}: ${v===true?'yes':v===false?'no':'unknown'}">${ICON[k]}<span>${LABEL[k]} ${v===true?'yes':v===false?'no':'?'}</span>${own?'<span class="src">your note</span>':''}</button>`}).join('');
+}
 
 function update(){
  if(!pos||!shops.length)return;
  shops.forEach(s=>s.d=dist(pos,s));
  const sorted=[...shops].sort((a,b)=>a.d-b.d);
- if(!manual||!target)target=sorted[0];
- else target=shops.find(s=>s.id===target.id)||sorted[0];
+ target=manual&&target?shops.find(s=>s.id===target.id)||sorted[0]:sorted[0];
  const [n,u]=fmt(target.d);$('dist').textContent=n;$('unit').textContent=u;
+ $('dialbox').classList.add('has-target');
  $('card').hidden=false;$('tName').textContent=target.name;
- const mins=Math.max(1,Math.round(target.d/80));
- $('tMeta').textContent=(target.street?target.street+' · ':'')+`about ${mins} min on foot`;
+ $('tMeta').textContent=(target.street?target.street+' · ':'')+`about ${Math.max(1,Math.round(target.d/80))} min on foot`;
  $('tHours').textContent=target.hours?'Hours: '+target.hours:'';
+ renderFeats();
  $('aMaps').href=`https://maps.apple.com/?daddr=${target.lat},${target.lon}&dirflg=w`;
  $('gMaps').href=`https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lon}&travelmode=walking`;
- $('list').innerHTML='<h2>Also nearby</h2>'+sorted.slice(0,6).map(s=>`<button class="item${s.id===target.id?' on':''}" data-id="${esc(s.id)}"><span>${esc(s.name)}</span><span>${esc(fmt(s.d).join(' ').replace(' away',''))}</span></button>`).join('');
- status(`${shops.length} coffeeshops found`);
- point();
+ $('list').innerHTML='<h2>Also nearby</h2>'+sorted.slice(0,6).map(s=>`<button class="item${s.id===target.id?' on':''}" data-id="${esc(s.id)}"><span class="n">${esc(s.name)}</span><span class="mini">${['seat','food','drink'].map(k=>ICON[k].replace('<svg',`<svg class="${cls(val(s,k))}"`)).join('')}</span><span class="d">${esc(fmt(s.d)[0]+(s.d<1000?' m':' km'))}</span></button>`).join('');
+ if(!demo)status(`${shops.length} coffeeshops nearby`);
 }
 
-function point(){
- if(!pos||!target)return;
- const b=bearing(pos,target);
- const h=heading??0;
- roseAngle=turn(roseAngle,-h);needleAngle=turn(needleAngle,b-h);
- rose.style.transform=`rotate(${roseAngle}deg)`;rose.style.transformOrigin='200px 200px';
- $('needle').style.transform=`rotate(${needleAngle}deg)`;
- const off=Math.abs(((b-h)%360+540)%360-180);
- const aligned=heading!=null&&off<15;
- $('dialbox').classList.toggle('aligned',aligned);
- if(aligned&&!lastAligned&&navigator.vibrate)navigator.vibrate(30);
- lastAligned=aligned;
+// heading: iOS gives it directly; Android needs alpha/beta/gamma, tilt-compensated when the phone is held upright
+function fromEuler(a,b,g){
+ if(Math.abs(b)<50)return 360-a;
+ const cX=Math.cos(rad(b)),cY=Math.cos(rad(g)),cZ=Math.cos(rad(a)),sX=Math.sin(rad(b)),sY=Math.sin(rad(g)),sZ=Math.sin(rad(a));
+ const Vx=-cZ*sY-sZ*sX*cY,Vy=-sZ*sY+cZ*sX*cY;
+ let h=Math.atan(Vx/Vy);if(Vy<0)h+=Math.PI;else if(Vx<0)h+=2*Math.PI;return deg(h);
 }
-
 function onOrient(e){
  let h=null;
- if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
- else if(e.absolute&&e.alpha!=null)h=360-e.alpha;
- if(h==null)return;
+ if(typeof e.webkitCompassHeading==='number'&&!isNaN(e.webkitCompassHeading)){h=e.webkitCompassHeading;
+  if(e.webkitCompassAccuracy>30)showHint('Compass needs calibrating: move your phone in a figure 8.');}
+ else if((e.absolute||e.type==='deviceorientationabsolute')&&e.alpha!=null)h=fromEuler(e.alpha,e.beta||0,e.gamma||0);
+ if(h==null||isNaN(h))return;
  const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
- heading=(h+so+360)%360;showHint('');point();
+ h=(h+so+360)%360;
+ // smooth with a vector average so 359° → 1° doesn't jump
+ const x=Math.cos(rad(h)),y=Math.sin(rad(h));
+ if(sx==null){sx=x;sy=y}else{sx+=.25*(x-sx);sy+=.25*(y-sy)}
+ heading=(deg(Math.atan2(sy,sx))+360)%360;
+ $('compassBtn').hidden=true;
 }
-
-async function start(){
- $('startBox').hidden=true;status('Getting your location…');
- // iOS needs an explicit permission tap for the compass
- try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')showHint('Compass permission denied: the needle shows direction with north at the top.')}}catch(e){}
+function listen(){
  if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOrient);
  else addEventListener('deviceorientation',onOrient);
- setTimeout(()=>{if(heading==null)showHint('No compass detected: north is at the top of the dial. Hold the phone flat and turn it so N points north.')},3000);
+}
+async function askCompass(){
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+  const p=await DeviceOrientationEvent.requestPermission();
+  if(p!=='granted'){showHint('Compass blocked. In Safari: aA → Website Settings, or close the tab and reopen the link.');$('compassBtn').hidden=false;return}}
+ }catch(e){$('compassBtn').hidden=false;return}
+ listen();
+}
+
+// one animation loop: rose turns with the phone, needle points at the target
+function frame(){
+ const h=heading??0;
+ roseAngle=turn(roseAngle,-h);
+ if(pos&&target)needleAngle=turn(needleAngle,bearing(pos,target)-h);
+ shownRose+=(roseAngle-shownRose)*.2;shownNeedle+=(needleAngle-shownNeedle)*.2;
+ rose.style.transform=`rotate(${shownRose}deg)`;$('needle').style.transform=`rotate(${shownNeedle}deg)`;
+ if(pos&&target){const off=Math.abs(((bearing(pos,target)-h)%360+540)%360-180);const al=heading!=null&&off<15;
+  $('dialbox').classList.toggle('aligned',al);if(al&&!lastAligned&&navigator.vibrate)navigator.vibrate(30);lastAligned=al}
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function startGps(){
  if(!navigator.geolocation){status('No location on this device');return}
+ status('Getting your location…');$('dist').textContent='…';$('unit').textContent='finding you';
  let first=true;
  navigator.geolocation.watchPosition(async p=>{
   pos={lat:p.coords.latitude,lon:p.coords.longitude};
-  if(first){first=false;await loadShops()}
+  if(first){first=false;$('startBox').hidden=true;await loadShops()}
   update();
- },err=>{status('Location blocked');showHint('Allow location for this page in your browser settings, then reload. The page must be opened over https.');$('startBox').hidden=false},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ },()=>{status('Location blocked');showHint('Allow location: Safari aA → Website Settings → Location → Allow, then reload.');$('startBox').hidden=false},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
+}
+
+async function start(){
+ // the compass permission must be asked first, straight from the tap (iOS rule)
+ const ask=askCompass();
+ $('startBox').hidden=true;startGps();await ask;
+ setTimeout(()=>{if(heading==null&&!demo){
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')$('compassBtn').hidden=false;
+  else showHint('No compass on this device: north is at the top of the dial.')}},2000);
 }
 
 $('startBtn').addEventListener('click',start);
-$('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;const s=shops.find(x=>x.id===b.dataset.id);if(!s)return;manual=s.id!==[...shops].sort((a,c)=>a.d-c.d)[0].id;target=s;update()});
-$('dialbox').addEventListener('click',async e=>{if(e.target.closest('#startBtn'))return;if(pos&&!shops.length){await loadShops();update()}else if(manual){manual=false;update()}});
+$('compassBtn').addEventListener('click',askCompass);
+$('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;const s=shops.find(x=>x.id===b.dataset.id);if(!s)return;manual=true;target=s;update();scrollTo({top:0,behavior:'smooth'})});
+$('feats').addEventListener('click',e=>{const b=e.target.closest('.feat');if(!b||!target)return;const k=b.dataset.k,v=val(target,k);
+ const next=v===null?true:v===true?false:null;notes[target.id]=notes[target.id]||{};
+ if(next===target[k])delete notes[target.id][k];else notes[target.id][k]=next;save(NOTES,notes);update()});
+$('dialbox').addEventListener('click',async e=>{if(e.target.closest('button'))return;if(pos&&!shops.length){await loadShops();update()}else if(manual){manual=false;update()}});
+
+// already allowed location before? start straight away
+try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted'){$('startBox').hidden=true;startGps();listen();
+ setTimeout(()=>{if(heading==null&&typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')$('compassBtn').hidden=false},1500)}}).catch(()=>{})}catch(e){}
+
+// preview mode: fixed spot near Dam Square, made-up shops, slowly turning heading
+$('demoBtn').addEventListener('click',()=>{
+ demo=true;$('startBox').hidden=true;pos={lat:52.3731,lon:4.8926};
+ shops=[['Sample shop Noord',52.3762,4.8941,'Sample street 12','09:00-01:00',true,false,true],['Sample shop West',52.3745,4.8838,'Sample canal 4','10:00-00:00',true,true,true],['Sample shop Oost',52.3712,4.9012,'Sample square 8','',null,null,null],['Sample shop Zuid',52.3668,4.8931,'Sample lane 21','09:00-23:00',false,false,true],['Sample shop Centrum',52.3720,4.8950,'Sample alley 3','11:00-01:00',true,null,true]]
+  .map((s,i)=>({id:'demo'+i,name:s[0],lat:s[1],lon:s[2],street:s[3],hours:s[4],seat:s[5],food:s[6],drink:s[7]}));
+ update();status('Preview: sample data');showHint('Preview with made-up shops and location. The real app uses your GPS and live OpenStreetMap data.');
+ let h=0;setInterval(()=>{h=(h+1.5)%360;heading=h},60);
+});
 }
 </script>
 </body>
